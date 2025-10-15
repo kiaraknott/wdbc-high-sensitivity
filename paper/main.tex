@@ -1,0 +1,154 @@
+\documentclass[11pt]{article}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage[margin=1in]{geometry}
+\usepackage{pdflscape}
+\usepackage{subcaption} % for side-by-side figure panels
+
+\title{High-Sensitivity Breast Cancer Screening on WDBC:\\
+Threshold Tuning, Calibration, and Robustness}
+\author{Your Name}
+\date{October 15, 2025}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Early triage tools should minimize missed malignancies while keeping false alarms tolerable. Using the Wisconsin Diagnostic Breast Cancer (WDBC) dataset, I benchmarked three models (logistic regression, random forest, XGBoost) under nested cross-validation with probability calibration. A key design choice was to \emph{tune the decision threshold on training folds} to target sensitivity $\ge 0.98$, then evaluate on held-out folds. I report discrimination (AUC, AUCPR), operating-point metrics (sensitivity, specificity, PPV, F1, accuracy), and calibration (Brier, ECE), and I quantify the ``price of 98\% sensitivity'' versus a default 0.5 threshold. Logistic regression (with isotonic calibration) achieved AUC $\approx 0.994$ and, at the high-recall threshold, sensitivity $\approx 0.981$ with specificity $\approx 0.950$ and PPV $\approx 0.924$. Across models, pushing to high sensitivity reduced PPV and specificity as expected. Representative figures show discrimination (ROC/PR), calibration reliability, the PPV--sensitivity trade-off, and interpretability (feature importance and partial dependence). This short report documents the setup so the analysis can be reproduced, extended to new questions, or swapped to larger imaging or molecular datasets.
+\end{abstract}
+
+\section{Introduction}
+Breast cancer screening workflows value sensitivity (recall for malignancy) to avoid missed cancers. In clinical pipelines, probability calibration and threshold selection are as important as raw discrimination. This project explores (i) model choice, (ii) probability calibration, (iii) threshold selection to meet a sensitivity target, and (iv) robustness at that operating point.
+
+\section{Data and Outcome}
+I used the WDBC tabular dataset (30 morphometric features of breast masses). Following common practice for screening-style classification, the positive class was set to \emph{malignant}.\footnote{Scikit-learn encodes benign$=1$; the label was flipped so $1=$malignant.}
+
+\section{Methods}
+\paragraph{Models and tuning.} I evaluated logistic regression (with standardization), random forest, and XGBoost using nested CV (5 outer folds; 5 inner folds for tuning). Inner loops optimized ROC AUC over modest hyperparameter grids. 
+
+\paragraph{Calibration.} For each tuned model I trained three probability variants: uncalibrated, Platt (sigmoid), and isotonic calibration (inner 5-fold CV within the training split).
+
+\paragraph{Sensitivity-targeted thresholding.} Within each outer training split, I used cross-validated out-of-fold predicted probabilities to pick the \emph{largest} threshold whose TPR (sensitivity) met or exceeded a preset target (0.98). That fixed threshold was then applied in the outer test split.
+
+\paragraph{Metrics.} From test-split probabilities I computed AUC, AUCPR, accuracy, F1, Brier score, and Expected Calibration Error (ECE; 10 equal-width bins). Operating-point metrics (sensitivity, specificity, PPV, NPV) were reported at both the default 0.5 threshold and the sensitivity-targeted threshold.
+
+\paragraph{Diagnostics, interpretability, and robustness.} I generated ROC, PR, PPV-vs-sensitivity, and reliability (calibration) plots. I estimated feature importance (SHAP or permutation importance) and produced partial dependence plots (PDPs) for top features. Simple robustness probes included light Gaussian noise and single-feature ablations at the high-recall threshold.
+
+\section{Results}
+\subsection{Discrimination and operating points}
+Figure~\ref{fig:discrimination} (left) shows ROC for logistic regression with isotonic calibration (representative fold), and Figure~\ref{fig:discrimination} (right) shows the corresponding PR curve. Both indicate near-ceiling discrimination, but the clinically relevant question is the chosen operating point.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{roc_logreg_isotonic_fold3.png}
+  \caption{ROC (logreg + isotonic, fold 3)}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{pr_logreg_isotonic_fold3.png}
+  \caption{PR (logreg + isotonic, fold 3)}
+\end{subfigure}
+\caption{Discrimination curves for the primary model.}
+\label{fig:discrimination}
+\end{figure}
+
+\subsection{Calibration and safety-first thresholding}
+Figure~\ref{fig:calibration} (left) shows the reliability (calibration) curve for the same model/fold, and Figure~\ref{fig:calibration} (right) shows PPV as a function of sensitivity, highlighting the high-recall operating point (target $\ge 0.98$ sensitivity). 
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{reliability_logreg_isotonic_fold3.png}
+  \caption{Reliability curve (fold 3)}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{ppv_vs_sens_logreg_isotonic_fold3.png}
+  \caption{PPV vs. sensitivity (fold 3)}
+\end{subfigure}
+\caption{Calibration and PPV--sensitivity trade-off at the high-recall threshold.}
+\label{fig:calibration}
+\end{figure}
+
+\subsection{Interpretability: importance and partial dependence}
+Figure~\ref{fig:interp} summarizes which features drive predictions and how changes in specific features affect risk. The PDPs illustrate directionality and nonlinearity for two clinically interpretable predictors.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{importance_logreg_isotonic_fold3.png}
+  \caption{Feature importance (fold 3)}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{pdp_logreg_isotonic_fold3_worst_texture.png}
+  \caption{PDP: worst texture (fold 3)}
+\end{subfigure}
+
+\vspace{0.75em}
+
+\begin{subfigure}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{pdp_logreg_isotonic_fold3_radius_error.png}
+  \caption{PDP: radius error (fold 3)}
+\end{subfigure}
+\caption{Interpretability panels for the primary model.}
+\label{fig:interp}
+\end{figure}
+
+\subsection{Model comparison snapshot}
+To show that high discrimination can mask differing calibration behavior, Figure~\ref{fig:compare} contrasts random forest (isotonic) with the logistic baseline on a matched fold: both ROC and reliability are shown for the forest; the reliability curve typically reveals more probability mass near decision boundaries.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{roc_rf_isotonic_fold3.png}
+  \caption{ROC (RF + isotonic, fold 3)}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{reliability_rf_isotonic_fold3.png}
+  \caption{Reliability (RF + isotonic, fold 3)}
+\end{subfigure}
+\caption{Comparison model snapshot illustrating similar AUC but distinct reliability.}
+\label{fig:compare}
+\end{figure}
+
+\subsection{Aggregate performance (landscape table)}
+Table~\ref{tab:logreg_iso} summarizes logistic regression with isotonic calibration, which offered a balanced trade-off among discrimination, calibration, and high-sensitivity operation.
+
+\begin{landscape}
+\begin{table}[p]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccccccc}
+\toprule
+Split & AUC & AUCPR & Sens & Spec & PPV & Acc & F1 & Brier & ECE \\
+\midrule
+Baseline (0.5) & 0.994$\pm$0.007 & 0.992$\pm$0.008 & 0.967$\pm$0.027 & 0.980$\pm$0.027 & 0.969$\pm$0.043 & 0.975$\pm$0.011 & 0.967$\pm$0.014 & 0.020$\pm$0.006 & 0.032$\pm$0.012 \\
+High-recall & 0.994$\pm$0.007 & 0.992$\pm$0.008 & \textbf{0.981}$\pm$0.020 & 0.950$\pm$0.045 & 0.924$\pm$0.061 & 0.961$\pm$0.023 & 0.951$\pm$0.027 & 0.020$\pm$0.006 & 0.032$\pm$0.012 \\
+\bottomrule
+\end{tabular}
+\caption{Logistic regression + isotonic calibration under outer 5-fold CV (mean$\pm$SD).}
+\label{tab:logreg_iso}
+\end{table}
+\end{landscape}
+
+\section{Discussion}
+Targeted threshold selection is crucial whenever the cost of false negatives dominates. Here, tuning thresholds on training folds to meet a sensitivity goal and then freezing them for test evaluation yielded a realistic view of operating performance. While AUCs were uniformly high ($\approx 0.99$), the clinically relevant question is the operating point: how much PPV/specificity must be sacrificed to guarantee high sensitivity. Logistic regression with isotonic calibration provided a stable, well-calibrated choice with a moderate PPV decrease at 98\% sensitivity; tree-based models could match recall but tended to pay a higher PPV cost at that same recall target.
+
+\paragraph{Limitations.} WDBC is small, tabular, and curated; real-world screening data are larger and noisier and may include imaging or multi-omics signals. External validation and decision-analytic evaluation (e.g., net benefit) are needed to translate this to practice. ECE with 10 bins is a coarse summary; adaptive binning or Bayesian calibration could refine conclusions.
+
+\paragraph{Reproducibility.} The analysis is a single Python script with deterministic CV splits, saved metrics, and plots. It is straightforward to swap datasets, alter the sensitivity target, or introduce cost-sensitive training.
+
+\section{Conclusion}
+On WDBC, a calibrated logistic regression with a threshold tuned for $\ge 98\%$ sensitivity yields strong discrimination and reliability with an acceptable PPV/specificity trade-off. The workflow---nested tuning, calibration, thresholding on training data, and robustness checks---is general and can be reused for new, more complex breast cancer questions.
+
+\end{document}
